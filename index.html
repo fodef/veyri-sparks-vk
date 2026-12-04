@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ru">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+		<title>Вэйри: Искры скорости</title>
+		<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+html, body {
+	width: 100%;
+	height: 100%;
+}
+
+body {
+	color: #f5f2ff;
+	background: radial-gradient(circle at center, #1b0a38 0%, #070414 100%);
+	overflow: hidden;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
+}
+
+#canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: absolute;
+	inset: 0;
+	background-color: #080517;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+	z-index: 10;
+}
+
+#status-splash {
+	position: absolute;
+	inset: 0;
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+	pointer-events: none;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: cover;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-bar-wrap {
+	position: absolute;
+	bottom: 8%;
+	left: 50%;
+	transform: translateX(-50%);
+	width: min(440px, 72vw);
+	display: none;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	z-index: 2;
+	background: rgba(14, 8, 36, 0.80);
+	border: 2px solid rgba(130, 225, 255, 0.70);
+	border-radius: 14px;
+	padding: 10px 16px;
+	box-shadow: 0 0 20px rgba(170, 90, 255, 0.42);
+}
+
+#status-label {
+	font-size: 14px;
+	font-weight: 700;
+	letter-spacing: 0.5px;
+	color: #9aefff;
+	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+#status-progress {
+	width: 100%;
+	height: 12px;
+	appearance: none;
+	-webkit-appearance: none;
+	border: 1px solid rgba(255, 88, 214, 0.72);
+	border-radius: 999px;
+	background: rgba(18, 10, 44, 0.9);
+	overflow: hidden;
+}
+
+#status-progress::-webkit-progress-bar {
+	background: rgba(18, 10, 44, 0.9);
+	border-radius: 999px;
+}
+
+#status-progress::-webkit-progress-value {
+	background: linear-gradient(90deg, #ff58d6, #52e8ff);
+	border-radius: 999px;
+}
+
+#status-progress::-moz-progress-bar {
+	background: linear-gradient(90deg, #ff58d6, #52e8ff);
+	border-radius: 999px;
+}
+
+#status-notice {
+	display: none;
+	position: relative;
+	z-index: 3;
+	background-color: #36194a;
+	border-radius: 0.75rem;
+	border: 2px solid #c958ff;
+	color: #f4efff;
+	line-height: 1.4;
+	margin: 0 2rem;
+	max-width: 540px;
+	padding: 1rem 1.4rem;
+	text-align: center;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	</head>
+	<body>
+		<canvas id="canvas" tabindex="0">
+			Ваш браузер не поддерживает HTML5 Canvas.
+		</canvas>
+
+		<noscript>
+			Для запуска игры требуется JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="Вэйри: Искры скорости">
+			<div id="status-bar-wrap">
+				<div id="status-label">ЗАГРУЗКА: ВЭЙРИ ИСКРЫ СКОРОСТИ...</div>
+				<progress id="status-progress"></progress>
+			</div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script>
+(function () {
+	const SAVE_KEY = 'veyri_sparks_vk_v1';
+	const canvas = document.getElementById('canvas');
+
+	canvas.addEventListener('contextmenu', function (e) {
+		e.preventDefault();
+	});
+
+	function focusCanvas() {
+		try {
+			const tag = document.activeElement ? document.activeElement.tagName : '';
+			if (tag !== 'INPUT' && tag !== 'TEXTAREA' && document.activeElement !== canvas) {
+				canvas.focus({ preventScroll: true });
+			}
+		} catch (_) {}
+	}
+
+	window.addEventListener('pointerdown', focusCanvas, { passive: true });
+	window.addEventListener('touchstart', focusCanvas, { passive: true });
+	window.addEventListener('keydown', function (e) {
+		if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+			const tag = document.activeElement ? document.activeElement.tagName : '';
+			if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+				e.preventDefault();
+			}
+		}
+	}, { passive: false });
+
+	const state = {
+		inited: false,
+		embedded: false,
+		interstitialReady: false,
+		rewardReady: false,
+		adBusy: false,
+		pendingAdResult: '',
+		pendingLifecycle: '',
+		pendingCloudJson: '',
+		saveTimer: null,
+		pendingSaveStr: '',
+	};
+
+	function getBridge() {
+		return typeof window.vkBridge !== 'undefined' ? window.vkBridge : null;
+	}
+
+	window.veyriVK = {
+		init: function () {
+			if (state.inited) return;
+			state.inited = true;
+			const bridge = getBridge();
+			if (!bridge) return;
+			try {
+				state.embedded = typeof bridge.isEmbedded === 'function' ? Boolean(bridge.isEmbedded()) : false;
+				if (typeof bridge.subscribe === 'function') {
+					bridge.subscribe(function (ev) {
+						if (!ev || !ev.detail) return;
+						const t = ev.detail.type;
+						if (t === 'VKWebAppViewHide') {
+							state.pendingLifecycle = 'hide';
+						} else if (t === 'VKWebAppViewRestore') {
+							state.pendingLifecycle = 'restore';
+						}
+					});
+				}
+				bridge.send('VKWebAppInit').then(function () {
+					window.veyriVK.checkAds();
+					window.veyriVK.loadCloudData();
+				}).catch(function () {});
+			} catch (e) {
+				console.warn('VK Bridge init warn:', e);
+			}
+		},
+
+		isEmbedded: function () {
+			const bridge = getBridge();
+			if (!bridge || typeof bridge.isEmbedded !== 'function') return false;
+			try {
+				state.embedded = Boolean(bridge.isEmbedded());
+			} catch (_) {
+				state.embedded = false;
+			}
+			return state.embedded;
+		},
+
+		isMobileDevice: function () {
+			try {
+				const ua = navigator.userAgent || '';
+				const tp = navigator.maxTouchPoints || 0;
+				const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+				if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+					return true;
+				}
+				return Boolean(coarse && tp > 0);
+			} catch (_) {
+				return false;
+			}
+		},
+
+		checkAds: function () {
+			const bridge = getBridge();
+			if (!bridge || !window.veyriVK.isEmbedded()) return;
+			bridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' })
+				.then(function (data) {
+					state.interstitialReady = Boolean(data && data.result);
+				})
+				.catch(function () { state.interstitialReady = false; });
+			bridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' })
+				.then(function (data) {
+					state.rewardReady = Boolean(data && data.result);
+				})
+				.catch(function () { state.rewardReady = false; });
+		},
+
+		isRewardReady: function () {
+			return Boolean(state.rewardReady);
+		},
+
+		isInterstitialReady: function () {
+			return Boolean(state.interstitialReady);
+		},
+
+		showAd: function (format) {
+			if (state.adBusy) return false;
+			const bridge = getBridge();
+			const fmt = format === 'reward' ? 'reward' : 'interstitial';
+			if (!bridge || !window.veyriVK.isEmbedded()) return false;
+			state.adBusy = true;
+			bridge.send('VKWebAppShowNativeAds', { ad_format: fmt })
+				.then(function (data) {
+					state.adBusy = false;
+					const ok = Boolean(data && data.result);
+					state.pendingAdResult = fmt + ':' + (ok ? '1' : '0');
+					window.veyriVK.checkAds();
+					focusCanvas();
+				})
+				.catch(function () {
+					state.adBusy = false;
+					state.pendingAdResult = fmt + ':0';
+					window.veyriVK.checkAds();
+					focusCanvas();
+				});
+			return true;
+		},
+
+		consumeAdResult: function () {
+			const r = state.pendingAdResult;
+			state.pendingAdResult = '';
+			return r;
+		},
+
+		consumeLifecycle: function () {
+			const lc = state.pendingLifecycle;
+			state.pendingLifecycle = '';
+			return lc;
+		},
+
+		getLocalData: function () {
+			try {
+				return localStorage.getItem(SAVE_KEY) || '';
+			} catch (_) {
+				return '';
+			}
+		},
+
+		saveData: function (jsonStr) {
+			try {
+				localStorage.setItem(SAVE_KEY, jsonStr);
+			} catch (_) {}
+			const bridge = getBridge();
+			if (!bridge || !window.veyriVK.isEmbedded() || !jsonStr || jsonStr.length > 4000) return;
+			state.pendingSaveStr = jsonStr;
+			if (state.saveTimer) clearTimeout(state.saveTimer);
+			state.saveTimer = setTimeout(function () {
+				state.saveTimer = null;
+				const val = state.pendingSaveStr;
+				if (!val) return;
+				bridge.send('VKWebAppStorageSet', { key: SAVE_KEY, value: val }).catch(function () {});
+			}, 900);
+		},
+
+		loadCloudData: function () {
+			const bridge = getBridge();
+			if (!bridge || !window.veyriVK.isEmbedded()) return;
+			bridge.send('VKWebAppStorageGet', { keys: [SAVE_KEY] })
+				.then(function (data) {
+					if (data && Array.isArray(data.keys) && data.keys.length > 0 && data.keys[0].value) {
+						state.pendingCloudJson = String(data.keys[0].value);
+					}
+				})
+				.catch(function () {});
+		},
+
+		consumeCloudData: function () {
+			const d = state.pendingCloudJson;
+			state.pendingCloudJson = '';
+			return d;
+		},
+	};
+}());
+		</script>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":34509892,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusBarWrap = document.getElementById('status-bar-wrap');
+	const statusLabel = document.getElementById('status-label');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+	const canvas = document.getElementById('canvas');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) return;
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			if (canvas) canvas.focus();
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusBarWrap.style.display = mode === 'progress' ? 'flex' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		text.split('\n').forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('Произошла ошибка загрузки WebGL.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		const missingMsg = 'Ваш браузер не поддерживает необходимые функции WebGL:\n';
+		displayFailureNotice(missingMsg + missing.join('\n'));
+	} else {
+		if (window.veyriVK) {
+			window.veyriVK.init();
+		}
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+					const pct = Math.min(100, Math.round((current / total) * 100));
+					statusLabel.textContent = 'ЗАГРУЗКА: ' + pct + '%';
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
